@@ -24,6 +24,8 @@ rem ============================================================
 
 set "OUT=patch-Z.MPQ"
 set "SCRIPT=%~dp0build-patch-z.txt"
+set "VERIFY=%~dp0verify-patch-z.txt"
+set "LISTFILE=%~dp0patch-z-listfile.txt"
 
 rem ---- Check that we are in the fork root ----
 if not exist "Textures" if not exist "Character" if not exist "DBFilesClient" (
@@ -121,11 +123,24 @@ if !FOLDERS!==0 (
 
 rem Source files that must not go into the MPQ
 rem (the .csv files are the source of the .dbc files; .md is documentation).
-for /r %%F in (*.csv *.md) do (
-    set "REL=%%F"
-    set "REL=!REL:~2!"
-    >>"%SCRIPT%" echo delete "%OUT%" "!REL!"
+rem IMPORTANT: "for /r ." (with the dot) returns paths like
+rem ".\DBFilesClient\CharSections.csv", so stripping the first two
+rem characters gives the internal MPQ name "DBFilesClient\CharSections.csv".
+rem Without the dot, "for /r" returns the FULL disk path
+rem (e.g. "C:\Users\...\DBFilesClient\CharSections.csv"), the delete
+rem then targets a name that does not exist inside the MPQ, and the
+rem .csv files stay in the patch. That was the old bug.
+set /a DELETES=0
+set "DELETE_ERROR="
+for /r . %%F in (*.csv *.md) do call :queue_delete "%%F"
+echo Source files queued for removal from the MPQ (.csv/.md): !DELETES!
+if defined DELETE_ERROR (
+    echo [ERROR] Could not build the internal MPQ name for a .csv/.md file.
+    echo The script used was kept at: %SCRIPT%
+    pause
+    exit /b 1
 )
+if !DELETES!==0 echo [WARNING] No .csv/.md files found to remove.
 
 >>"%SCRIPT%" echo flush "%OUT%"
 >>"%SCRIPT%" echo close
@@ -139,6 +154,28 @@ set "RC=%ERRORLEVEL%"
 if not exist "%OUT%" goto :fail
 for %%A in ("%OUT%") do set "SIZE=%%~zA"
 if "!SIZE!"=="0" goto :fail
+
+rem ---- Verify no .csv/.md stayed inside the MPQ ----
+rem list syntax: list MpqFile [FileMask] [OutFile]
+> "%VERIFY%" echo list "%OUT%" * "%LISTFILE%"
+>>"%VERIFY%" echo close
+if exist "%LISTFILE%" del "%LISTFILE%" >nul
+"%MPQ%" /console "%VERIFY%" >nul
+if exist "%LISTFILE%" (
+    findstr /i /c:".csv" /c:".md" "%LISTFILE%" >nul
+    if not errorlevel 1 (
+        echo.
+        echo [ERROR] .csv/.md files are STILL inside %OUT%:
+        findstr /i /c:".csv" /c:".md" "%LISTFILE%"
+        echo The MPQ was NOT copied anywhere. Script kept at: %SCRIPT%
+        echo.
+        pause
+        exit /b 1
+    )
+    echo Verified: no .csv/.md files inside %OUT%.
+) else (
+    echo [WARNING] Could not list %OUT% to verify .csv/.md removal.
+)
 
 echo.
 echo ============================================================
@@ -172,6 +209,29 @@ if not "%~1"=="" (
 
 echo.
 pause
+exit /b 0
+
+:queue_delete
+rem %~1 is like ".\DBFilesClient\CharSections.csv"
+set "REL=%~1"
+if "!REL:~0,2!"==".\" set "REL=!REL:~2!"
+rem Root files were never added (only folders are added), skip them:
+rem a file inside an added folder always contains a backslash.
+if "!REL!"=="!REL:\=!" exit /b 0
+rem Folders that are never added to the MPQ:
+if /i "!REL:~0,5!"==".git\" exit /b 0
+if /i "!REL:~0,8!"==".github\" exit /b 0
+if /i "!REL:~0,6!"=="tools\" exit /b 0
+rem Safety: an internal MPQ name never contains a drive colon.
+rem If it does, a full disk path leaked in and delete would miss.
+if not "!REL!"=="!REL::=!" (
+    echo [ERROR] Bad internal name for removal: !REL!
+    set "DELETE_ERROR=1"
+    exit /b 0
+)
+rem delete syntax: delete MpqFile FileName
+>>"%SCRIPT%" echo delete "%OUT%" "!REL!"
+set /a DELETES+=1
 exit /b 0
 
 :fail
