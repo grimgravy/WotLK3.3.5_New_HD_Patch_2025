@@ -5,11 +5,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - shell: cmd
-        run: build-patch-Z.bat
-    - uses: actions/upload-artifact@v4
+      - name: Build patch-Z.MPQ
+        shell: cmd
+        run: echo.| call build-patch-Z.bat
+      - uses: actions/upload-artifact@v4
         with:
           name: patch-Z.MPQ
           path: patch-Z.MPQ
           if-no-files-found: error
-          
