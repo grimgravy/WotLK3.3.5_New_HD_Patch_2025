@@ -5,7 +5,7 @@ Como criar o patch-Z.MPQ do HD Patch
    (Code > Download ZIP no GitHub, ou git clone).
 
 2. Coloque o build-patch-Z.bat na RAIZ do fork, junto das pastas:
-   Character, Creature, DBFilesClient, Item, Textures
+   Character, Creature, DBFilesClient, Item, Textures, World
 
 3. Coloque o MPQEditor.exe (Ladik's MPQ Editor) na mesma pasta,
    ou deixe instalado no PC. Download:
@@ -16,6 +16,9 @@ Como criar o patch-Z.MPQ do HD Patch
    - Se ja existir um patch-Z.MPQ, ele guarda como patch-Z.MPQ.bak
    - Os arquivos .csv e .md (fonte/documentacao) ficam fora do MPQ
    - A pasta .git tambem fica fora
+   - O MPQ e criado com MaxFileCount 75536 (o tamanho anterior
+     era pouco e a pasta World ficava de fora); o .bat confere
+     e avisa se a pasta World nao estiver na raiz do fork
 
 5. Copie o patch-Z.MPQ para a pasta Data do seu WoW 3.3.5
    (ex.: F:\3.3.5-enUS-minified\Data), apague a pasta Cache
