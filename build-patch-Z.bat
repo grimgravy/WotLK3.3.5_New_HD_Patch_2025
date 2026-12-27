@@ -78,8 +78,7 @@ rem World folder (last in alphabetical order) was left out of the MPQ.
 > "%SCRIPT%" echo new "%OUT%" 75536
 echo MPQ size (MaxFileCount): 75536
 
-if exist "World" (
-) else (
+if not exist "World" (
     echo [WARNING] World folder NOT found here. Download the full
     echo           fork again, otherwise the patch will have no World.
 )
@@ -110,7 +109,6 @@ if errorlevel 1 (
     echo [ERROR] The World folder did not get into the MPQ script.
     pause
     exit /b 1
-) else (
 )
 
 if !FOLDERS!==0 (
