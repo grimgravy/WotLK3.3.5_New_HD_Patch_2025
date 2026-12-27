@@ -12,6 +12,39 @@ Not everything has been HD-ified, but a good part have been.
 
 The patch contains some raw ported model from retail client, but also a lot of custom models and textures.
 
+## Download the ready-made patch (patch-Z.MPQ)
+
+You do **not** need to build anything on your PC. GitHub builds
+`patch-Z.MPQ` for this repository (GitHub Actions runs
+`build-patch-Z.bat` on a GitHub Windows computer), and you just
+download the finished file from this site:
+
+1. Sign in to GitHub (a free account is enough — GitHub only lets
+   signed-in users download build artifacts, even from public
+   repositories).
+2. Open the [**Actions** tab](https://github.com/grimgravy/WotLK3.3.5_New_HD_Patch_2025/actions)
+   of this repository.
+3. Click the most recent **successful** (green check) run of the
+   **Build patch-Z** workflow.
+4. Scroll down to the **Artifacts** section at the bottom of the
+   run page and click **`patch-Z.MPQ`** to download it.
+   It is a big download (about 4 GB).
+5. Extract `patch-Z.MPQ` from the downloaded zip and copy it into
+   the `Data` folder of your WoW 3.3.5 client.
+6. Delete the client's `Cache` folder and start the game.
+
+Notes:
+
+- Only the repository maintainer can start a new build
+  (**Actions > Build patch-Z > Run workflow**); visitors just
+  download from the latest successful run, as above.
+- Artifacts expire after a while (GitHub shows the expiry date on
+  the run page). If the latest artifact has expired or there is no
+  successful run, please open an issue asking for a new build.
+- Prefer to build it yourself? Clone this repository, put
+  `MPQEditor.exe` in the repository root and double-click
+  `build-patch-Z.bat` — it creates the same `patch-Z.MPQ`.
+
 ## DBCs files
 See CSVs files to see all the modifications (please use [WDBX Editor 1.0.4](https://github.com/WowDevTools/WDBXEditor/releases/download/1.0.4/WDBX.Editor.zip))
 
