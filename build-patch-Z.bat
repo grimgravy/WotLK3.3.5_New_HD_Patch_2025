@@ -57,8 +57,6 @@ if not defined MPQ (
 )
 if not defined MPQ goto :noeditor
 
-echo MPQEditor: %MPQ%
-echo Patch folder: %CD%
 echo.
 
 rem ---- Back up an existing patch-Z.MPQ, if any ----
@@ -76,7 +74,6 @@ rem ---- Build the MPQEditor script ----
 rem MaxFileCount 75536: the previous size was too small and the
 rem World folder (last in alphabetical order) was left out of the MPQ.
 > "%SCRIPT%" echo new "%OUT%" 75536
-echo MPQ size (MaxFileCount): 75536
 
 if exist "World" (
 ) else (
@@ -88,7 +85,6 @@ set /a FOLDERS=0
 rem Main folders first, World included explicitly
 for %%D in (Character Creature DBFilesClient Item Textures World) do (
     if exist "%%D" (
-        echo Adding folder: %%D
         >>"%SCRIPT%" echo add "%OUT%" "%%D" "%%D" /r /auto
         set /a FOLDERS+=1
     ) else (
@@ -98,7 +94,6 @@ for %%D in (Character Creature DBFilesClient Item Textures World) do (
 rem Any other folder in the fork
 for /d %%D in (*) do (
     if /i not "%%D"==".git" if /i not "%%D"==".github" if /i not "%%D"=="tools" if /i not "%%D"=="Character" if /i not "%%D"=="Creature" if /i not "%%D"=="DBFilesClient" if /i not "%%D"=="Item" if /i not "%%D"=="Textures" if /i not "%%D"=="World" (
-        echo Adding folder: %%D
         >>"%SCRIPT%" echo add "%OUT%" "%%D" "%%D" /r /auto
         set /a FOLDERS+=1
     )
@@ -145,7 +140,6 @@ set "DELETE_ERROR="
 pushd "%CD%"
 for /r %%F in (*.csv *.md) do call :queue_delete "%%F"
 popd
-echo Source files queued for removal from the MPQ (.csv/.md): !DELETES!
 if defined DELETE_ERROR (
     echo [ERROR] Could not build the internal MPQ name for a .csv/.md file.
     echo The script used was kept at: %SCRIPT%
@@ -184,7 +178,6 @@ if exist "%LISTFILE%" (
         pause
         exit /b 1
     )
-    echo Verified: no .csv/.md files inside %OUT%.
 ) else (
     echo [WARNING] Could not list %OUT% to verify .csv/.md removal.
 )
