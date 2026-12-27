@@ -123,16 +123,30 @@ if !FOLDERS!==0 (
 
 rem Source files that must not go into the MPQ
 rem (the .csv files are the source of the .dbc files; .md is documentation).
-rem IMPORTANT: "for /r ." (with the dot) returns paths like
-rem ".\DBFilesClient\CharSections.csv", so stripping the first two
-rem characters gives the internal MPQ name "DBFilesClient\CharSections.csv".
-rem Without the dot, "for /r" returns the FULL disk path
-rem (e.g. "C:\Users\...\DBFilesClient\CharSections.csv"), the delete
-rem then targets a name that does not exist inside the MPQ, and the
+rem IMPORTANT: "for /r" returns the FULL disk path on Windows
+rem (e.g. "C:\Users\...\DBFilesClient\CharSections.csv"), even as
+rem "for /r ." - the leading ".\" form cannot be relied on. So strip
+rem the fork-root prefix (%CD%\) by length to get the internal MPQ
+rem name "DBFilesClient\CharSections.csv". Deleting by the full disk
+rem path targets a name that does not exist inside the MPQ, and the
 rem .csv files stay in the patch. That was the old bug.
+set "ROOT=%CD%\"
+rem (If the fork is at a drive root, %CD% already ends in a backslash:)
+if "!ROOT:~-2!"=="\\" set "ROOT=!ROOT:~0,-1!"
+rem Length of ROOT, used to strip it from full paths:
+set "TMP=%ROOT%"
+set /a ROOTLEN=0
+:rootlen
+if not defined TMP goto :rootlen_done
+set "TMP=%TMP:~1%"
+set /a ROOTLEN+=1
+goto :rootlen
+:rootlen_done
 set /a DELETES=0
 set "DELETE_ERROR="
-for /r . %%F in (*.csv *.md) do call :queue_delete "%%F"
+pushd "%CD%"
+for /r %%F in (*.csv *.md) do call :queue_delete "%%F"
+popd
 echo Source files queued for removal from the MPQ (.csv/.md): !DELETES!
 if defined DELETE_ERROR (
     echo [ERROR] Could not build the internal MPQ name for a .csv/.md file.
@@ -212,9 +226,17 @@ pause
 exit /b 0
 
 :queue_delete
-rem %~1 is like ".\DBFilesClient\CharSections.csv"
-set "REL=%~1"
-if "!REL:~0,2!"==".\" set "REL=!REL:~2!"
+rem %~1 is the full disk path, e.g.
+rem "C:\Users\...\DBFilesClient\CharSections.csv" (a leading ".\"
+rem relative form is also handled, just in case).
+set "FULL=%~1"
+if "!FULL:~0,2!"==".\" (
+    set "REL=!FULL:~2!"
+) else (
+    rem Strip the fork-root prefix (%CD%\) by its length:
+    call set "REL=%%FULL:~%ROOTLEN%%%"
+)
+if "!REL:~0,1!"=="\" set "REL=!REL:~1!"
 rem Root files were never added (only folders are added), skip them:
 rem a file inside an added folder always contains a backslash.
 if "!REL!"=="!REL:\=!" exit /b 0
