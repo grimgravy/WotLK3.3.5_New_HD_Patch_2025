@@ -184,9 +184,9 @@ if exist "%LISTFILE%" (
         pause
         exit /b 1
     )
-echo Verified: no .csv/.md files inside %OUT%.
+  echo Verified: no .csv/.md files inside %OUT%.
 ) else (
-echo [WARNING] Could not list %OUT% to verify .csv/.md removal.
+  echo [WARNING] Could not list %OUT% to verify .csv/.md removal.
 )
 
 echo.
