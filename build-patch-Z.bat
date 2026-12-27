@@ -7,12 +7,12 @@ rem ============================================================
 rem  build-patch-Z.bat
 rem  Cria o patch-Z.MPQ a partir das pastas do fork
 rem  WotLK3.3.5_New_HD_Patch_2025 (Character, Creature,
-rem  DBFilesClient, Item, Textures, World, etc.) usando o
+rem  DBFilesClient, Item, Textures, etc.) usando o
 rem  Ladik's MPQ Editor (MPQEditor.exe) em modo console.
 rem
 rem  Como usar:
 rem    1. Coloque este .bat na raiz do fork (junto das pastas
-rem       Character, Creature, DBFilesClient, Item, Textures, World).
+rem       Character, Creature, DBFilesClient, Item, Textures).
 rem    2. Deixe o MPQEditor.exe na mesma pasta (ou instalado).
 rem    3. De dois cliques neste .bat.
 rem    4. Copie o patch-Z.MPQ gerado para a pasta Data do WoW.
@@ -32,7 +32,7 @@ if not exist "Textures" if not exist "Character" if not exist "DBFilesClient" (
     echo        %CD%
     echo.
     echo Coloque este .bat na raiz do fork, na mesma pasta onde
-    echo ficam Character, Creature, DBFilesClient, Item, Textures e World,
+    echo ficam Character, Creature, DBFilesClient, Item e Textures,
     echo e rode de novo.
     echo.
     pause
@@ -71,46 +71,16 @@ if exist "%OUT%" (
 )
 
 rem ---- Monta o script do MPQEditor ----
-rem MaxFileCount 262144: o tamanho anterior era pouco e a pasta
-rem World (ultima em ordem alfabetica) ficava de fora do MPQ.
-> "%SCRIPT%" echo new "%OUT%" 262144
-echo Tamanho do MPQ (MaxFileCount): 262144
-
-if exist "World" (
-    echo Pasta World: encontrada
-) else (
-    echo [AVISO] Pasta World NAO encontrada aqui. Baixe o fork
-    echo         completo de novo, senao o patch fica sem World.
-)
+rem MaxFileCount 65536: o padrao (4096) e pouco para o HD patch.
+> "%SCRIPT%" echo new "%OUT%" 65536
 
 set /a FOLDERS=0
-rem Pastas principais primeiro, World incluida explicitamente
-for %%D in (Character Creature DBFilesClient Item Textures World) do (
-    if exist "%%D" (
-        echo Adicionando pasta: %%D
-        >>"%SCRIPT%" echo add "%OUT%" "%%D" "%%D" /r /auto
-        set /a FOLDERS+=1
-    ) else (
-        echo [AVISO] Pasta %%D nao encontrada, pulando.
-    )
-)
-rem Qualquer outra pasta do fork
 for /d %%D in (*) do (
-    if /i not "%%D"==".git" if /i not "%%D"==".github" if /i not "%%D"=="tools" if /i not "%%D"=="Character" if /i not "%%D"=="Creature" if /i not "%%D"=="DBFilesClient" if /i not "%%D"=="Item" if /i not "%%D"=="Textures" if /i not "%%D"=="World" (
+    if /i not "%%D"==".git" if /i not "%%D"==".github" if /i not "%%D"=="tools" (
         echo Adicionando pasta: %%D
         >>"%SCRIPT%" echo add "%OUT%" "%%D" "%%D" /r /auto
         set /a FOLDERS+=1
     )
-)
-
-rem Verifica no script que World entrou mesmo
-findstr /i /c:"World" "%SCRIPT%" >nul
-if errorlevel 1 (
-    echo [ERRO] A pasta World nao entrou no script do MPQ.
-    pause
-    exit /b 1
-) else (
-    echo Verificado: pasta World esta no script do MPQ.
 )
 
 if !FOLDERS!==0 (
@@ -200,9 +170,9 @@ echo   3. Rode este .bat de novo.
 echo.
 echo ---- Jeito manual (sem este .bat) ----
 echo   1. Abra o MPQEditor.exe e clique em "New MPQ".
-echo   2. Nome: patch-Z.MPQ  ^|  Max file count: 262144.
+echo   2. Nome: patch-Z.MPQ  ^|  Max file count: 65536.
 echo   3. Arraste as pastas Character, Creature, DBFilesClient,
-echo      Item, Textures e World para dentro da janela do MPQEditor.
+echo      Item e Textures para dentro da janela do MPQEditor.
 echo      (Nao coloque README, .csv nem a pasta .git.)
 echo   4. Feche o MPQEditor para salvar.
 echo   5. Copie o patch-Z.MPQ para a pasta Data do WoW,
