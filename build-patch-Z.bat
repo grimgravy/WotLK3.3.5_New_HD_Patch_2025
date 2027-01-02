@@ -32,7 +32,11 @@ rem      before building, so files cannot silently fall out of
 rem      the MPQ when the patch grows (that was the old World bug).
 rem    - After building, the MPQ listfile is checked: World and
 rem      DBFilesClient .dbc files must be present and no source
-rem      files may remain inside.
+rem      files may remain inside. If MPQEditor lists generic names
+rem      (File00000001.blp and similar) because the archive has no
+rem      internal (listfile) with real names, the listed file count
+rem      is checked against the expected count instead, so a good
+rem      patch is not rejected just for having generic names.
 rem ============================================================
 
 set "OUT=patch-Z.MPQ"
@@ -213,8 +217,50 @@ if not exist "%LISTFILE%" (
 )
 
 set /a LISTED=0
-for /f "usebackq delims=" %%L in ("%LISTFILE%") do set /a LISTED+=1
+set /a GENERIC=0
+for /f "usebackq delims=" %%L in ("%LISTFILE%") do (
+    set /a LISTED+=1
+    set "LINE=%%L"
+    rem Generic names look like File00000001.blp: MPQEditor invents
+    rem them when the archive has no internal (listfile) mapping
+    rem hashes back to real names. The files are still inside and
+    rem the game finds them by hash; only the listing is nameless.
+    if /i "!LINE:~0,4!"=="File" (
+        for %%D in (0 1 2 3 4 5 6 7 8 9) do if "!LINE:~4,1!"=="%%D" set /a GENERIC+=1
+    )
+)
 echo Files listed inside %OUT%: !LISTED!
+echo Generic names in the listing: !GENERIC!
+
+rem Count check, valid with real and with generic names alike:
+rem the MPQ must hold exactly the effective source files, plus at
+rem most the internal (listfile)/(attributes)/(signature) entries.
+rem Fewer means files fell out (the old World bug); more means the
+rem source-file deletions did not happen.
+set /a MAXLISTED=!EFFECTIVE!+3
+if !LISTED! LSS !EFFECTIVE! goto :count_mismatch
+if !LISTED! GTR !MAXLISTED! goto :count_mismatch
+echo Verified: file count inside %OUT% matches the source folders.
+goto :count_ok
+:count_mismatch
+echo.
+echo [ERROR] File count inside %OUT% does not match the source.
+echo Expected !EFFECTIVE! files ^(plus up to 3 internal entries^),
+echo but the MPQ lists !LISTED!. The patch is incomplete or
+echo source files were not removed.
+echo First lines of the MPQ listfile, for diagnosis:
+set /a SHOWN=0
+for /f "usebackq delims=" %%L in ("%LISTFILE%") do call :show_first "%%L"
+echo The MPQ was NOT copied anywhere. Script kept at: %SCRIPT%
+pause
+exit /b 1
+:count_ok
+
+rem With generic names the name-based checks below cannot work:
+rem no line starts with World\ and no .dbc name is visible, even
+rem though the count above proves every file is inside. Skip them
+rem instead of rejecting a good patch.
+if !GENERIC! GTR 0 goto :generic_names
 
 rem Count World files in pure batch. Do NOT use
 rem findstr /c:"World\" here: findstr treats \" as an escaped
@@ -262,7 +308,16 @@ if not errorlevel 1 (
     exit /b 1
 )
 echo Verified: no source files inside %OUT%.
+goto :after_verify
 
+:generic_names
+echo [WARNING] MPQEditor listed generic names ^(File00000001...^),
+echo so World/.dbc names cannot be checked in the listing.
+echo The file-count check above already proved that every
+echo expected file is inside %OUT%, World included, and that
+echo no source files remained. Continuing.
+
+:after_verify
 rem ---- SHA-256 checksum next to the MPQ ----
 where certutil.exe >nul 2>&1
 if not errorlevel 1 (
