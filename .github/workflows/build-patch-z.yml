@@ -1,15 +1,121 @@
 name: Build patch-Z
-on: workflow_dispatch
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (example: v1.0.0). Leave empty for artifact only."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-patch-z
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
       - name: Build patch-Z.MPQ
         shell: cmd
         run: echo.| call build-patch-Z.bat
+
+      - name: Split patch and create checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'patch-Z.MPQ'
+          if (-not (Test-Path $source)) { throw 'patch-Z.MPQ was not created.' }
+          $size = (Get-Item $source).Length
+          if ($size -eq 0) { throw 'patch-Z.MPQ is empty.' }
+
+          # GitHub Release assets are limited to 2 GiB each, so the
+          # roughly 4 GB MPQ is published in 1900 MiB parts.
+          $partSize = 1900MB
+          $inputStream = [System.IO.File]::OpenRead((Resolve-Path $source))
+          try {
+            $buffer = New-Object byte[] 8MB
+            $part = 1
+            while ($inputStream.Position -lt $inputStream.Length) {
+              $partName = '{0}.{1:000}' -f $source, $part
+              $outputStream = [System.IO.File]::Create((Join-Path $PWD $partName))
+              try {
+                $remaining = [Math]::Min($partSize, $inputStream.Length - $inputStream.Position)
+                while ($remaining -gt 0) {
+                  $read = $inputStream.Read($buffer, 0, [Math]::Min($buffer.Length, $remaining))
+                  if ($read -eq 0) { break }
+                  $outputStream.Write($buffer, 0, $read)
+                  $remaining -= $read
+                }
+              }
+              finally { $outputStream.Dispose() }
+              $part++
+            }
+          }
+          finally { $inputStream.Dispose() }
+
+          $files = @($source) + @(Get-ChildItem 'patch-Z.MPQ.*' |
+            Where-Object { $_.Name -match '\.\d{3}$' } |
+            Sort-Object Name |
+            ForEach-Object { $_.Name })
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file"
+          }
+          $lines | Set-Content -Encoding ascii 'SHA256SUMS.txt'
+
+          "### patch-Z.MPQ" >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "- Size: $size bytes" >> $env:GITHUB_STEP_SUMMARY
+          "- Parts: $($files.Count - 1)" >> $env:GITHUB_STEP_SUMMARY
+          "- SHA-256: $(($lines[0] -split ' ')[0])" >> $env:GITHUB_STEP_SUMMARY
+
       - uses: actions/upload-artifact@v4
         with:
           name: patch-Z.MPQ
-          path: patch-Z.MPQ
+          path: |
+            patch-Z.MPQ.*
+            SHA256SUMS.txt
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+      - name: Publish release
+        if: inputs.tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Tag must look like v1.0.0, got: $env:TAG"
+          }
+          $parts = @(Get-ChildItem 'patch-Z.MPQ.*' |
+            Where-Object { $_.Name -match '\.\d{3}$' } |
+            Sort-Object Name |
+            ForEach-Object { $_.FullName })
+          if ($parts.Count -eq 0) { throw 'No patch parts found.' }
+          $notes = @"
+          Ready-made HD patch for WoW 3.3.5.
+
+          Download every ``patch-Z.MPQ.001``, ``patch-Z.MPQ.002`` ... part and
+          ``SHA256SUMS.txt`` into the same folder, then join the parts:
+
+          ````cmd
+          copy /b patch-Z.MPQ.001+patch-Z.MPQ.002 patch-Z.MPQ
+          ````
+
+          If there are more than two parts, add them in order with ``+``.
+          Copy the joined ``patch-Z.MPQ`` into your WoW ``Data`` folder,
+          delete the client ``Cache`` folder and start the game.
+          "@
+          gh release create $env:TAG @parts 'SHA256SUMS.txt' `
+            --title "WotLK HD Patch $env:TAG" `
+            --notes $notes
