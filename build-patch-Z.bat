@@ -107,7 +107,7 @@ for %%D in (Character Creature DBFilesClient Item Textures World) do (
         echo Adding folder: %%D
         >>"%SCRIPT%" echo add "%OUT%" "%%D" "%%D" /r /auto
         set /a FOLDERS+=1
-        for /r "%%D" %%F in (*) do set /a SOURCEFILES+=1
+        call :count_folder "%%D"
     ) else (
         echo [ERROR] Folder %%D not found.
         set "MISSING=1"
@@ -121,6 +121,14 @@ if defined MISSING (
     exit /b 1
 )
 echo Source files in the patch folders: !SOURCEFILES!
+if !SOURCEFILES!==0 (
+    echo.
+    echo [ERROR] Counted 0 source files, but the patch folders
+    echo         exist. Refusing to build: the file-count check
+    echo         against MaxFileCount would be meaningless.
+    pause
+    exit /b 1
+)
 
 rem Verify in the script that World really got in
 findstr /i /c:"World" "%SCRIPT%" >nul
@@ -175,6 +183,13 @@ if !DELETES!==0 echo [WARNING] No source files found to remove.
 rem ---- File count check against MaxFileCount ----
 set /a EFFECTIVE=!SOURCEFILES!-!DELETES!
 echo Files that will go into the MPQ: !EFFECTIVE! of %MAXFILES%
+if !EFFECTIVE! LEQ 0 (
+    echo.
+    echo [ERROR] Effective file count is !EFFECTIVE!. The source
+    echo         count or the removal count is wrong; not building.
+    pause
+    exit /b 1
+)
 if !EFFECTIVE! GEQ %MAXFILES% (
     echo.
     echo [ERROR] Too many files for MaxFileCount %MAXFILES%.
@@ -357,6 +372,19 @@ if not "%~1"=="" (
 
 echo.
 pause
+exit /b 0
+
+:count_folder
+rem %~1 is a patch folder name. Count its files with DIR instead
+rem of a nested FOR /R "folder" loop: in the Actions release run
+rem that loop counted 0 source files even though every folder
+rem existed and was added to the MPQ, which made EFFECTIVE
+rem negative and failed the final file-count verification.
+rem DIR /S /B /A:-D-H-S lists one file per line; FIND /C counts them.
+set /a FOLDERFILES=0
+for /f %%C in ('dir /s /b /a:-d-h-s "%~1" 2^>nul ^| find /c /v ""') do set /a FOLDERFILES=%%C
+echo    %~1: !FOLDERFILES! files
+set /a SOURCEFILES+=!FOLDERFILES!
 exit /b 0
 
 :show_first
