@@ -216,17 +216,32 @@ set /a LISTED=0
 for /f "usebackq delims=" %%L in ("%LISTFILE%") do set /a LISTED+=1
 echo Files listed inside %OUT%: !LISTED!
 
-findstr /i /b /c:"World\" "%LISTFILE%" >nul
-if errorlevel 1 (
+rem Count World files in pure batch. Do NOT use
+rem findstr /c:"World\" here: findstr treats \" as an escaped
+rem quote, so that search looks for World" and never matches,
+rem reporting 0 World files even when World is inside the MPQ.
+set /a WORLDCOUNT=0
+for /f "usebackq delims=" %%L in ("%LISTFILE%") do (
+    set "LINE=%%L"
+    set "ISWORLD="
+    if /i "!LINE:~0,6!"=="World\" set "ISWORLD=1"
+    if not defined ISWORLD if not "!LINE!"=="!LINE:\World\=!" set "ISWORLD=1"
+    if defined ISWORLD set /a WORLDCOUNT+=1
+)
+echo World files inside %OUT%: !WORLDCOUNT!
+if !WORLDCOUNT!==0 (
     echo.
     echo [ERROR] No World files inside %OUT%. The patch is incomplete.
+    echo First lines of the MPQ listfile, for diagnosis:
+    set /a SHOWN=0
+    for /f "usebackq delims=" %%L in ("%LISTFILE%") do call :show_first "%%L"
     echo The MPQ was NOT copied anywhere. Script kept at: %SCRIPT%
     pause
     exit /b 1
 )
 echo Verified: World folder is inside %OUT%.
 
-findstr /i /r /c:"^DBFilesClient\\.*\.dbc$" "%LISTFILE%" >nul
+findstr /i /r /c:"DBFilesClient\\.*\.dbc$" "%LISTFILE%" >nul
 if errorlevel 1 (
     echo.
     echo [ERROR] No DBFilesClient .dbc files inside %OUT%.
@@ -287,6 +302,12 @@ if not "%~1"=="" (
 
 echo.
 pause
+exit /b 0
+
+:show_first
+if !SHOWN! GEQ 10 exit /b 0
+echo    %~1
+set /a SHOWN+=1
 exit /b 0
 
 :queue_delete
