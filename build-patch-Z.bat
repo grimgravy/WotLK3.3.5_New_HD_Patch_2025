@@ -7,7 +7,7 @@ rem ============================================================
 rem  build-patch-Z.bat
 rem  Creates patch-Z.MPQ from the folders of the
 rem  WotLK3.3.5_New_HD_Patch_2025 fork (Character, Creature,
-rem  DBFilesClient, Item, Textures, World, etc.) using
+rem  DBFilesClient, Item, Textures and World) using
 rem  Ladik's MPQ Editor (MPQEditor.exe) in console mode.
 rem
 rem  How to use:
@@ -20,12 +20,29 @@ rem
 rem  Optional: drag your WoW Data folder onto this .bat
 rem  (or pass its path as an argument) and it copies the file
 rem  there for you, backing up any old patch-Z.MPQ found there.
+rem
+rem  Safety checks in this script:
+rem    - Only the six known patch folders are added. Any other
+rem      folder in the root is ignored, so stray folders cannot
+rem      end up inside the MPQ by accident.
+rem    - Source/documentation files (.csv, .md, .txt, .bat, .exe,
+rem      .ps1) are removed from the MPQ after adding the folders.
+rem    - The source file count is checked against MaxFileCount
+rem      before building, so files cannot silently fall out of
+rem      the MPQ when the patch grows (that was the old World bug).
+rem    - After building, the MPQ listfile is checked: World and
+rem      DBFilesClient .dbc files must be present and no source
+rem      files may remain inside.
 rem ============================================================
 
 set "OUT=patch-Z.MPQ"
 set "SCRIPT=%~dp0build-patch-z.txt"
 set "VERIFY=%~dp0verify-patch-z.txt"
 set "LISTFILE=%~dp0patch-z-listfile.txt"
+set "CHECKSUM=%~dp0patch-Z.MPQ.sha256.txt"
+rem MaxFileCount 75536: the previous size was too small and the
+rem World folder (last in alphabetical order) was left out of the MPQ.
+set /a MAXFILES=75536
 
 rem ---- Check that we are in the fork root ----
 if not exist "Textures" if not exist "Character" if not exist "DBFilesClient" (
@@ -73,35 +90,33 @@ if exist "%OUT%" (
 )
 
 rem ---- Build the MPQEditor script ----
-rem MaxFileCount 75536: the previous size was too small and the
-rem World folder (last in alphabetical order) was left out of the MPQ.
-> "%SCRIPT%" echo new "%OUT%" 75536
-echo MPQ size (MaxFileCount): 75536
-
-if not exist "World" (
-    echo [WARNING] World folder NOT found here. Download the full
-    echo           fork again, otherwise the patch will have no World.
-)
+> "%SCRIPT%" echo new "%OUT%" %MAXFILES%
+echo MPQ size (MaxFileCount): %MAXFILES%
 
 set /a FOLDERS=0
-rem Main folders first, World included explicitly
+set /a SOURCEFILES=0
+set "MISSING="
+rem Only the known patch folders go into the MPQ, World included
+rem explicitly. Other root folders are ignored on purpose.
 for %%D in (Character Creature DBFilesClient Item Textures World) do (
     if exist "%%D" (
         echo Adding folder: %%D
         >>"%SCRIPT%" echo add "%OUT%" "%%D" "%%D" /r /auto
         set /a FOLDERS+=1
+        for /r "%%D" %%F in (*) do set /a SOURCEFILES+=1
     ) else (
-        echo [WARNING] Folder %%D not found, skipping.
+        echo [ERROR] Folder %%D not found.
+        set "MISSING=1"
     )
 )
-rem Any other folder in the fork
-for /d %%D in (*) do (
-    if /i not "%%D"==".git" if /i not "%%D"==".github" if /i not "%%D"=="tools" if /i not "%%D"=="Character" if /i not "%%D"=="Creature" if /i not "%%D"=="DBFilesClient" if /i not "%%D"=="Item" if /i not "%%D"=="Textures" if /i not "%%D"=="World" (
-        echo Adding folder: %%D
-        >>"%SCRIPT%" echo add "%OUT%" "%%D" "%%D" /r /auto
-        set /a FOLDERS+=1
-    )
+if defined MISSING (
+    echo.
+    echo [ERROR] A patch folder is missing. Download the full fork
+    echo         again, otherwise the patch would be incomplete.
+    pause
+    exit /b 1
 )
+echo Source files in the patch folders: !SOURCEFILES!
 
 rem Verify in the script that World really got in
 findstr /i /c:"World" "%SCRIPT%" >nul
@@ -118,7 +133,8 @@ if !FOLDERS!==0 (
 )
 
 rem Source files that must not go into the MPQ
-rem (the .csv files are the source of the .dbc files; .md is documentation).
+rem (the .csv files are the source of the .dbc files; .md/.txt are
+rem documentation; .bat/.exe/.ps1 are tools, never game data).
 rem IMPORTANT: "for /r" returns the FULL disk path on Windows
 rem (e.g. "C:\Users\...\DBFilesClient\CharSections.csv"), even as
 rem "for /r ." - the leading ".\" form cannot be relied on. So strip
@@ -141,16 +157,33 @@ goto :rootlen
 set /a DELETES=0
 set "DELETE_ERROR="
 pushd "%CD%"
-for /r %%F in (*.csv *.md) do call :queue_delete "%%F"
+for /r %%F in (*.csv *.md *.txt *.bat *.exe *.ps1) do call :queue_delete "%%F"
 popd
-echo Source files queued for removal from the MPQ (.csv/.md): !DELETES!
+echo Source files queued for removal from the MPQ: !DELETES!
 if defined DELETE_ERROR (
-    echo [ERROR] Could not build the internal MPQ name for a .csv/.md file.
+    echo [ERROR] Could not build the internal MPQ name for a source file.
     echo The script used was kept at: %SCRIPT%
     pause
     exit /b 1
 )
-if !DELETES!==0 echo [WARNING] No .csv/.md files found to remove.
+if !DELETES!==0 echo [WARNING] No source files found to remove.
+
+rem ---- File count check against MaxFileCount ----
+set /a EFFECTIVE=!SOURCEFILES!-!DELETES!
+echo Files that will go into the MPQ: !EFFECTIVE! of %MAXFILES%
+if !EFFECTIVE! GEQ %MAXFILES% (
+    echo.
+    echo [ERROR] Too many files for MaxFileCount %MAXFILES%.
+    echo Files would silently fall out of the MPQ.
+    echo Increase MAXFILES at the top of this .bat and run it again.
+    pause
+    exit /b 1
+)
+set /a WARNAT=%MAXFILES%*9/10
+if !EFFECTIVE! GEQ !WARNAT! (
+    echo [WARNING] File count is close to MaxFileCount %MAXFILES%.
+    echo           Consider increasing MAXFILES soon.
+)
 
 >>"%SCRIPT%" echo flush "%OUT%"
 >>"%SCRIPT%" echo close
@@ -165,26 +198,61 @@ if not exist "%OUT%" goto :fail
 for %%A in ("%OUT%") do set "SIZE=%%~zA"
 if "!SIZE!"=="0" goto :fail
 
-rem ---- Verify no .csv/.md stayed inside the MPQ ----
+rem ---- Verify the finished MPQ by its listfile ----
 rem list syntax: list MpqFile [FileMask] [OutFile]
 > "%VERIFY%" echo list "%OUT%" * "%LISTFILE%"
 >>"%VERIFY%" echo close
 if exist "%LISTFILE%" del "%LISTFILE%" >nul
 "%MPQ%" /console "%VERIFY%" >nul
-if exist "%LISTFILE%" (
-    findstr /i /c:".csv" /c:".md" "%LISTFILE%" >nul
-    if not errorlevel 1 (
-        echo.
-        echo [ERROR] .csv/.md files are STILL inside %OUT%:
-        findstr /i /c:".csv" /c:".md" "%LISTFILE%"
-        echo The MPQ was NOT copied anywhere. Script kept at: %SCRIPT%
-        echo.
-        pause
-        exit /b 1
-    )
-  echo Verified: no .csv/.md files inside %OUT%.
-) else (
-  echo [WARNING] Could not list %OUT% to verify .csv/.md removal.
+if not exist "%LISTFILE%" (
+    echo.
+    echo [ERROR] Could not list %OUT% to verify its contents.
+    echo The MPQ was NOT copied anywhere. Script kept at: %SCRIPT%
+    pause
+    exit /b 1
+)
+
+set /a LISTED=0
+for /f "usebackq delims=" %%L in ("%LISTFILE%") do set /a LISTED+=1
+echo Files listed inside %OUT%: !LISTED!
+
+findstr /i /b /c:"World\" "%LISTFILE%" >nul
+if errorlevel 1 (
+    echo.
+    echo [ERROR] No World files inside %OUT%. The patch is incomplete.
+    echo The MPQ was NOT copied anywhere. Script kept at: %SCRIPT%
+    pause
+    exit /b 1
+)
+echo Verified: World folder is inside %OUT%.
+
+findstr /i /r /c:"^DBFilesClient\\.*\.dbc$" "%LISTFILE%" >nul
+if errorlevel 1 (
+    echo.
+    echo [ERROR] No DBFilesClient .dbc files inside %OUT%.
+    echo The MPQ was NOT copied anywhere. Script kept at: %SCRIPT%
+    pause
+    exit /b 1
+)
+echo Verified: DBFilesClient .dbc files are inside %OUT%.
+
+findstr /i /r /c:"\.csv$" /c:"\.md$" /c:"\.txt$" /c:"\.bat$" /c:"\.exe$" /c:"\.ps1$" "%LISTFILE%" >nul
+if not errorlevel 1 (
+    echo.
+    echo [ERROR] Source files are STILL inside %OUT%:
+    findstr /i /r /c:"\.csv$" /c:"\.md$" /c:"\.txt$" /c:"\.bat$" /c:"\.exe$" /c:"\.ps1$" "%LISTFILE%"
+    echo The MPQ was NOT copied anywhere. Script kept at: %SCRIPT%
+    echo.
+    pause
+    exit /b 1
+)
+echo Verified: no source files inside %OUT%.
+
+rem ---- SHA-256 checksum next to the MPQ ----
+where certutil.exe >nul 2>&1
+if not errorlevel 1 (
+    certutil -hashfile "%OUT%" SHA256 > "%CHECKSUM%"
+    echo SHA-256 written to: %CHECKSUM%
 )
 
 echo.
@@ -236,10 +304,16 @@ if "!REL:~0,1!"=="\" set "REL=!REL:~1!"
 rem Root files were never added (only folders are added), skip them:
 rem a file inside an added folder always contains a backslash.
 if "!REL!"=="!REL:\=!" exit /b 0
-rem Folders that are never added to the MPQ:
-if /i "!REL:~0,5!"==".git\" exit /b 0
-if /i "!REL:~0,8!"==".github\" exit /b 0
-if /i "!REL:~0,6!"=="tools\" exit /b 0
+rem Only files inside the six patch folders were added.
+rem Check each folder prefix with its own length:
+set "KNOWN="
+if /i "!REL:~0,10!"=="Character\" set "KNOWN=1"
+if /i "!REL:~0,9!"=="Creature\" set "KNOWN=1"
+if /i "!REL:~0,14!"=="DBFilesClient\" set "KNOWN=1"
+if /i "!REL:~0,5!"=="Item\" set "KNOWN=1"
+if /i "!REL:~0,9!"=="Textures\" set "KNOWN=1"
+if /i "!REL:~0,6!"=="World\" set "KNOWN=1"
+if not defined KNOWN exit /b 0
 rem Safety: an internal MPQ name never contains a drive colon.
 rem If it does, a full disk path leaked in and delete would miss.
 if not "!REL!"=="!REL::=!" (

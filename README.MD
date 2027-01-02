@@ -14,10 +14,40 @@ The patch contains some raw ported model from retail client, but also a lot of c
 
 ## Download the ready-made patch (patch-Z.MPQ)
 
-You do **not** need to build anything on your PC. GitHub builds
-`patch-Z.MPQ` for this repository (GitHub Actions runs
-`build-patch-Z.bat` on a GitHub Windows computer), and you just
-download the finished file from this site:
+You do **not** need to build anything on your PC.
+
+### Option 1: Release (recommended, no GitHub login needed)
+
+1. Open the [**Releases** page](https://github.com/grimgravy/WotLK3.3.5_New_HD_Patch_2025/releases)
+   of this repository and open the latest release.
+2. Download **every** part (`patch-Z.MPQ.001`, `patch-Z.MPQ.002`, ...)
+   and `SHA256SUMS.txt` into the same folder. The patch is about
+   4 GB, so it is split into parts because each release file has a
+   size limit.
+3. Join the parts into one file. On Windows, open Command Prompt
+   in that folder and run:
+
+   ```cmd
+   copy /b patch-Z.MPQ.001+patch-Z.MPQ.002 patch-Z.MPQ
+   ```
+
+   If the release has more than two parts, add them in order with
+   `+` (for example `...+patch-Z.MPQ.003`).
+4. Optional but recommended: check the joined file against
+   `SHA256SUMS.txt`:
+
+   ```cmd
+   certutil -hashfile patch-Z.MPQ SHA256
+   ```
+
+   The hash must match the `patch-Z.MPQ` line in `SHA256SUMS.txt`.
+5. Copy `patch-Z.MPQ` into the `Data` folder of your WoW 3.3.5
+   client, delete the client's `Cache` folder and start the game.
+
+### Option 2: Actions artifact (fallback)
+
+If there is no release yet, GitHub also builds `patch-Z.MPQ` with
+GitHub Actions:
 
 1. Sign in to GitHub (a free account is enough — GitHub only lets
    signed-in users download build artifacts, even from public
@@ -28,22 +58,42 @@ download the finished file from this site:
    **Build patch-Z** workflow.
 4. Scroll down to the **Artifacts** section at the bottom of the
    run page and click **`patch-Z.MPQ`** to download it.
-   It is a big download (about 4 GB).
-5. Extract `patch-Z.MPQ` from the downloaded zip and copy it into
-   the `Data` folder of your WoW 3.3.5 client.
-6. Delete the client's `Cache` folder and start the game.
+   It is a big download (about 4 GB) and contains the same parts
+   and `SHA256SUMS.txt` as a release.
+5. Extract it, join the parts as in Option 1, copy `patch-Z.MPQ`
+   into the `Data` folder, delete `Cache` and start the game.
 
 Notes:
 
 - Only the repository maintainer can start a new build
-  (**Actions > Build patch-Z > Run workflow**); visitors just
-  download from the latest successful run, as above.
+  (**Actions > Build patch-Z > Run workflow**). Leaving the tag
+  field empty creates only an artifact; filling it with a version
+  such as `v1.0.0` also publishes a release with the parts.
 - Artifacts expire after a while (GitHub shows the expiry date on
-  the run page). If the latest artifact has expired or there is no
-  successful run, please open an issue asking for a new build.
-- Prefer to build it yourself? Clone this repository, put
-  `MPQEditor.exe` in the repository root and double-click
-  `build-patch-Z.bat` — it creates the same `patch-Z.MPQ`.
+  the run page). Releases do not expire, so prefer Option 1.
+- Prefer to build it yourself? Clone this repository and
+  double-click `build-patch-Z.bat` — it uses the bundled
+  `MPQEditor.exe` (Ladik's MPQ Editor) and creates the same
+  `patch-Z.MPQ`. The script verifies that the `World` folder and
+  the `.dbc` files really got into the MPQ and that no source
+  files (`.csv`, `.md`, `.txt`, `.bat`, `.exe`, `.ps1`) stayed
+  inside it.
+
+## Uninstall
+
+Delete `patch-Z.MPQ` from the client's `Data` folder and delete
+the client's `Cache` folder. Nothing else is changed.
+
+If you use other letter patches (`patch-A.MPQ` ... `patch-Y.MPQ`),
+keep in mind that `patch-Z.MPQ` loads last and wins over them for
+the same files.
+
+## Known issues
+
+- The Father Winter's Helper / Winter's Little Helper preview can
+  appear white in some character/collections previews, while the
+  summoned helper in the world is colored. This is tracked in
+  issue #7 of the upstream repository.
 
 ## DBCs files
 See CSVs files to see all the modifications (please use [WDBX Editor 1.0.4](https://github.com/WowDevTools/WDBXEditor/releases/download/1.0.4/WDBX.Editor.zip))
